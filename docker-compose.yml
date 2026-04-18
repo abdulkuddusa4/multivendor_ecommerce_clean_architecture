@@ -1,0 +1,45 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ecom
+      POSTGRES_PASSWORD: ecom_secret
+      POSTGRES_DB:       multivendor_ecommerce
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecom -d multivendor_ecommerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── API server ──────────────────────────────────────────────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL:          postgres://ecom:ecom_secret@postgres:5432/multivendor_ecommerce
+      HOST:                  0.0.0.0
+      PORT:                  8080
+      JWT_SECRET:            change_me_in_production_use_a_long_random_string
+      JWT_EXPIRY_HOURS:      24
+      STRIPE_SECRET_KEY:     ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      CORS_ORIGIN:           "*"
+      RUST_LOG:              multivendor_ecommerce=debug,actix_web=info
+
+volumes:
+  postgres_data:
